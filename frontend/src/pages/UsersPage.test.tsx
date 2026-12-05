@@ -79,6 +79,7 @@ describe("UsersPage", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/users", expect.objectContaining({ method: "POST" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Nonaktifkan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, nonaktifkan" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/users/2", expect.objectContaining({ method: "PATCH" }));
   });
 });

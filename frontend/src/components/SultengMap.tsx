@@ -57,28 +57,8 @@ export function SultengMap({
 
   return (
     <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-sky-50/40">
-      {/* Kontrol zoom ala SP2KP */}
-      <div className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded border border-slate-300 bg-white shadow-sm">
-        <button
-          type="button"
-          aria-label="Perbesar peta"
-          onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.25).toFixed(2))))}
-          className="border-b border-slate-200 px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-slate-100"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          aria-label="Perkecil peta"
-          onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-          className="px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-slate-100"
-        >
-          −
-        </button>
-      </div>
-
-      {/* Kartu info wilayah aktif / hover */}
-      <div className="absolute left-3 top-3 z-10 max-w-[230px] rounded-md border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-sm">
+      {/* Kartu info: di layar HP (< sm) diletakkan di atas peta agar tidak menutupi wilayah */}
+      <div className="border-b border-slate-200 bg-white/95 px-3 py-2 text-xs sm:absolute sm:left-3 sm:top-3 sm:z-10 sm:max-w-[230px] sm:rounded-md sm:border sm:shadow-sm">
         {hovered && !hovered.isPalu ? (
           <>
             <p className="font-semibold text-slate-900">{hovered.name}</p>
@@ -92,19 +72,44 @@ export function SultengMap({
             <p className="text-slate-600">
               {komoditas || "—"} · {bulan || "—"}
             </p>
-            <p className="mt-1">
-              MtM:{" "}
-              <span className="font-semibold" style={{ color: fillPalu }}>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span>MtM:</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full border border-slate-500/40"
+                  style={{ backgroundColor: fillPalu }}
+                />
                 {fmtMtm}
-              </span>{" "}
-              · IHK: <span className="font-medium">{fmtIhk}</span>
+              </span>
+              <span>· IHK:</span>
+              <span className="font-medium text-slate-800">{fmtIhk}</span>
             </p>
             {klaster && <p className="text-slate-600">Klaster: {klaster}</p>}
           </>
         )}
       </div>
 
-      <div className="flex h-80 items-center justify-center p-2">
+      <div className="relative flex h-64 items-center justify-center p-2 sm:h-80">
+        {/* Kontrol zoom ala SP2KP */}
+        <div className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded border border-slate-300 bg-white shadow-sm">
+          <button
+            type="button"
+            aria-label="Perbesar peta"
+            onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.25).toFixed(2))))}
+            className="border-b border-slate-200 px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-slate-100"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            aria-label="Perkecil peta"
+            onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+            className="px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-slate-100"
+          >
+            −
+          </button>
+        </div>
+
         <svg
           viewBox={mapData.viewBox}
           role="img"

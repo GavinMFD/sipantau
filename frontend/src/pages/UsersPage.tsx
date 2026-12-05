@@ -9,6 +9,7 @@ export function UsersPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [username, setUsername] = useState("");
@@ -19,6 +20,7 @@ export function UsersPage() {
 
   const [resetId, setResetId] = useState<number | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -41,6 +43,7 @@ export function UsersPage() {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       await api<User>("/users", {
         method: "POST",
@@ -55,6 +58,7 @@ export function UsersPage() {
       setUsername("");
       setFullName("");
       setPassword("");
+      setNotice("Pengguna baru berhasil ditambahkan.");
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menambahkan pengguna.");
@@ -63,8 +67,9 @@ export function UsersPage() {
     }
   }
 
-  async function patchUser(uid: number, body: Record<string, unknown>) {
+  async function patchUser(uid: number, body: Record<string, unknown>, msg: string) {
     setError(null);
+    setNotice(null);
     try {
       await api<User>(`/users/${uid}`, {
         method: "PATCH",
@@ -73,6 +78,8 @@ export function UsersPage() {
       });
       setResetId(null);
       setNewPassword("");
+      setConfirmDeactivateId(null);
+      setNotice(msg);
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memperbarui pengguna.");
@@ -91,6 +98,11 @@ export function UsersPage() {
       {error && (
         <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
+          {notice}
         </p>
       )}
 
@@ -177,7 +189,13 @@ export function UsersPage() {
                       <select
                         aria-label={`Peran ${u.username}`}
                         value={u.role}
-                        onChange={(e) => void patchUser(u.id, { role: e.target.value })}
+                        onChange={(e) =>
+                          void patchUser(
+                            u.id,
+                            { role: e.target.value },
+                            `Peran ${u.username} diperbarui.`,
+                          )
+                        }
                         className="rounded border bg-white px-2 py-1 text-xs"
                       >
                         <option value="viewer">Viewer</option>
@@ -199,13 +217,53 @@ export function UsersPage() {
                   </td>
                   <td className="px-3 py-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
-                      {!isSelf && (
+                      {!isSelf && u.is_active && confirmDeactivateId !== u.id && (
                         <button
                           type="button"
-                          onClick={() => void patchUser(u.id, { is_active: !u.is_active })}
+                          onClick={() => setConfirmDeactivateId(u.id)}
                           className="rounded border px-2 py-0.5 text-slate-700 hover:bg-slate-100"
                         >
-                          {u.is_active ? "Nonaktifkan" : "Aktifkan"}
+                          Nonaktifkan
+                        </button>
+                      )}
+                      {!isSelf && u.is_active && confirmDeactivateId === u.id && (
+                        <span className="flex items-center gap-1 text-red-800">
+                          <span>Nonaktifkan?</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchUser(
+                                u.id,
+                                { is_active: false },
+                                `Akun ${u.username} dinonaktifkan.`,
+                              )
+                            }
+                            className="rounded bg-red-600 px-2 py-0.5 text-white"
+                          >
+                            Ya, nonaktifkan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeactivateId(null)}
+                            className="rounded border px-2 py-0.5 text-slate-700"
+                          >
+                            Batal
+                          </button>
+                        </span>
+                      )}
+                      {!isSelf && !u.is_active && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void patchUser(
+                              u.id,
+                              { is_active: true },
+                              `Akun ${u.username} diaktifkan kembali.`,
+                            )
+                          }
+                          className="rounded border px-2 py-0.5 text-emerald-700 hover:bg-emerald-50"
+                        >
+                          Aktifkan
                         </button>
                       )}
                       {resetId === u.id ? (
@@ -221,7 +279,13 @@ export function UsersPage() {
                           <button
                             type="button"
                             disabled={newPassword.length < 8}
-                            onClick={() => void patchUser(u.id, { password: newPassword })}
+                            onClick={() =>
+                              void patchUser(
+                                u.id,
+                                { password: newPassword },
+                                `Kata sandi ${u.username} berhasil direset.`,
+                              )
+                            }
                             className="rounded bg-emerald-700 px-2 py-0.5 text-white disabled:opacity-50"
                           >
                             Simpan

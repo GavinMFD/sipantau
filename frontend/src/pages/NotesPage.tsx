@@ -11,6 +11,7 @@ export function NotesPage() {
   const [filterCommodity, setFilterCommodity] = useState<string>("");
   const [notes, setNotes] = useState<FieldNote[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [commodityId, setCommodityId] = useState<string>("");
@@ -20,6 +21,7 @@ export function NotesPage() {
 
   const [editId, setEditId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +48,7 @@ export function NotesPage() {
     if (!commodityId || !catatan.trim()) return;
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       await api<FieldNote>("/notes", {
         method: "POST",
@@ -57,6 +60,7 @@ export function NotesPage() {
         }),
       });
       setCatatan("");
+      setNotice("Catatan lapangan berhasil disimpan.");
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan catatan.");
@@ -68,6 +72,7 @@ export function NotesPage() {
   async function onSaveEdit(noteId: number) {
     if (!editText.trim()) return;
     setError(null);
+    setNotice(null);
     try {
       await api<FieldNote>(`/notes/${noteId}`, {
         method: "PUT",
@@ -76,6 +81,7 @@ export function NotesPage() {
       });
       setEditId(null);
       setEditText("");
+      setNotice("Catatan berhasil diperbarui.");
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memperbarui catatan.");
@@ -84,8 +90,11 @@ export function NotesPage() {
 
   async function onDelete(noteId: number) {
     setError(null);
+    setNotice(null);
     try {
       await api<void>(`/notes/${noteId}`, { method: "DELETE" });
+      setConfirmDeleteId(null);
+      setNotice("Catatan berhasil dihapus.");
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menghapus catatan.");
@@ -104,6 +113,11 @@ export function NotesPage() {
       {error && (
         <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
+          {notice}
         </p>
       )}
 
@@ -190,11 +204,11 @@ export function NotesPage() {
                 <li key={n.id} className="rounded-lg bg-white p-4 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span className="font-semibold text-emerald-800">{n.komoditas}</span>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <span>
                         {n.tanggal} · {n.penulis}
                       </span>
-                      {canManage && editId !== n.id && (
+                      {canManage && editId !== n.id && confirmDeleteId !== n.id && (
                         <span className="flex gap-2">
                           <button
                             type="button"
@@ -208,10 +222,29 @@ export function NotesPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void onDelete(n.id)}
+                            onClick={() => setConfirmDeleteId(n.id)}
                             className="text-red-700 underline"
                           >
                             Hapus
+                          </button>
+                        </span>
+                      )}
+                      {confirmDeleteId === n.id && (
+                        <span className="flex items-center gap-1.5 text-red-800">
+                          <span>Hapus catatan ini?</span>
+                          <button
+                            type="button"
+                            onClick={() => void onDelete(n.id)}
+                            className="rounded bg-red-600 px-2 py-0.5 text-white hover:bg-red-700"
+                          >
+                            Ya, hapus
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-slate-700"
+                          >
+                            Batal
                           </button>
                         </span>
                       )}

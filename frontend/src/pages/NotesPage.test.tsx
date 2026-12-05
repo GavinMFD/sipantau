@@ -83,6 +83,7 @@ describe("NotesPage", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/notes/1", expect.objectContaining({ method: "PUT" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Hapus" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ya, hapus" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/notes/1", expect.objectContaining({ method: "DELETE" }));
   });
 });
