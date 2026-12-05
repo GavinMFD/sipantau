@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+*.db
+.env
+
+# Node
+node_modules/
+dist/
+tsconfig.tsbuildinfo
+
+# Data BPS asli: jangan di-commit (data/dummy boleh)
+data/raw/
