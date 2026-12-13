@@ -2,8 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { tokenStore } from "../api/client";
-import { AuthProvider } from "../components/AuthContext";
 import { STANDARD_FORECAST_NOTE } from "../components/ReliabilityBadge";
 
 const OVERVIEW = {
@@ -43,28 +41,29 @@ const OVERVIEW = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  tokenStore.clear();
 });
 
-describe("PublicPage", () => {
-  it("tampil publik tanpa login, menampilkan peta Sulawesi Tengah sorotan Kota Palu, dan bebas kata akurat", async () => {
+describe("PublicPage (Peta Pemantauan)", () => {
+  it("tampil di dalam dashboard tanpa login, menampilkan peta Sulawesi Tengah sorotan Kota Palu, dan bebas kata akurat", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify(OVERVIEW), { status: 200 })),
+      vi.fn(async (url: string) => {
+        if (url === "/api/public/overview") {
+          return new Response(JSON.stringify(OVERVIEW), { status: 200 });
+        }
+        return new Response("{}", { status: 404 });
+      }),
     );
 
     const { container } = render(
-      <MemoryRouter initialEntries={["/"]}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+      <MemoryRouter initialEntries={["/peta"]}>
+        <App />
       </MemoryRouter>,
     );
 
     expect(
       await screen.findByRole("img", { name: /Peta Provinsi Sulawesi Tengah dengan sorotan Kota Palu/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Masuk" })).toBeInTheDocument();
     expect(screen.getByText("Kota Palu (7271)")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Keandalan rendah");
     expect(container.textContent).toContain(STANDARD_FORECAST_NOTE);

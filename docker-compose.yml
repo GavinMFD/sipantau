@@ -1,5 +1,5 @@
 # Menjalankan backend + frontend dengan Docker Compose (image di-cache sehingga start ulang cepat).
-# Prasyarat: salin backend/.env.example -> backend/.env dan isi JWT_SECRET & FIRST_ADMIN_PASSWORD.
+# Prasyarat: salin backend/.env.example -> backend/.env bila belum ada.
 services:
   backend:
     build: ./backend

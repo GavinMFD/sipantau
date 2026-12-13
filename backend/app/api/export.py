@@ -1,12 +1,10 @@
-"""Endpoint ekspor CSV dan PDF ringkasan bulanan (diizinkan untuk semua peran)."""
+"""Endpoint ekspor CSV dan PDF ringkasan bulanan."""
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.api.analysis import resolve_run
-from app.api.deps import get_current_user
 from app.core.db import get_db
-from app.models import User
 from app.services.export import ExportKind, build_csv, build_pdf_summary
 
 router = APIRouter(prefix="/export", tags=["ekspor"])
@@ -17,7 +15,6 @@ def export_csv(
     jenis: ExportKind,
     run_id: int | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
 ) -> Response:
     run = resolve_run(db, run_id)
     data = build_csv(db, run, jenis)
@@ -32,7 +29,6 @@ def export_csv(
 def export_pdf(
     run_id: int | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
 ) -> Response:
     run = resolve_run(db, run_id)
     pdf = build_pdf_summary(db, run)

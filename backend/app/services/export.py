@@ -9,13 +9,19 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.evaluation import MAIN_ITERS, MODELS, mape_category
 from app.analytics.reliability import STANDARD_NOTE, assess
-from app.models import AnalysisRun, ClusterResult, Commodity, DataQualityFlag, Evaluation, Forecast
-from app.services.analysis import clean, mae_mape_table
+from app.models import AnalysisRun, ClusterResult, Commodity, Evaluation, Forecast
+from app.services.analysis import (
+    clean,
+    mae_mape_table,
+    max_eval_iter,
+    primary_model_for_run,
+    run_data_snapshot,
+)
 
 ExportKind = Literal["klaster", "ramalan", "evaluasi"]
 
@@ -34,19 +40,21 @@ def _forecast_items(db: Session, run: AnalysisRun) -> list[dict[str, object]]:
     by_com: dict[int, list[tuple[Forecast, str]]] = {}
     for f, nama in rows:
         by_com.setdefault(f.commodity_id, []).append((f, nama))
-    mae = mae_mape_table(db, run.id, MAIN_ITERS).set_index(["commodity_id", "model"])["mae"]
+    n_all = max_eval_iter(db, run.id) or MAIN_ITERS
+    primary = primary_model_for_run(run)
+    mae = mae_mape_table(db, run.id, n_all).set_index(["commodity_id", "model"])["mae"]
     arima = (run.ringkasan or {}).get("arima", {})
     items = []
     for cid, pts in by_com.items():
         nama = pts[0][1]
         m = {
             mod: clean(mae.get((cid, mod))) if (cid, mod) in mae.index else None
-            for mod in ("ARIMA-AIC", "Rata-rata latih", "Nol")
+            for mod in (primary, "Rata-rata latih", "Nol")
         }
         rel = assess(
             [p.ci_low for p, _ in pts],
             [p.ci_high for p, _ in pts],
-            m["ARIMA-AIC"],
+            m[primary],
             m["Nol"],
             m["Rata-rata latih"],
         )
@@ -191,9 +199,11 @@ def build_pdf_summary(db: Session, run: AnalysisRun) -> bytes:
     story.append(_styled_table(ev_table, [6.0 * cm, 5.5 * cm, 6.0 * cm]))
     story.append(Spacer(1, 8))
 
-    n_flags = db.scalar(select(func.count(DataQualityFlag.id))) or 0
+    n_flags = run_data_snapshot(db, run)["jumlah_flag"]
     story.append(Paragraph(
-        f"Jumlah flag kualitas data tercatat (ditandai tanpa dihapus): <b>{n_flags}</b>.", small
+        f"Jumlah flag kualitas data tercatat pada periode run ini (ditandai tanpa dihapus): "
+        f"<b>{n_flags}</b>.",
+        small,
     ))
     doc.build(story)  # type: ignore[arg-type]
     return buf.getvalue()

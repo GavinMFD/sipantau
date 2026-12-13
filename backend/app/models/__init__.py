@@ -1,7 +1,6 @@
 """Model ORM SIPANTAU-Palu (lihat docs/erd.md)."""
 
 from datetime import UTC, date, datetime
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
@@ -26,24 +25,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-class Role(StrEnum):
-    ADMIN = "admin"
-    ANALIS = "analis"
-    VIEWER = "viewer"
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String(50), unique=True)
-    full_name: Mapped[str] = mapped_column(String(100), default="")
-    role: Mapped[str] = mapped_column(String(20), default=Role.VIEWER.value)
-    password_hash: Mapped[str] = mapped_column(String(100))
-    is_active: Mapped[bool] = mapped_column(default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-
-
 class Commodity(Base):
     __tablename__ = "commodities"
 
@@ -64,6 +45,8 @@ class Observation(Base):
     ytd: Mapped[float | None] = mapped_column(Float)
     yoy: Mapped[float | None] = mapped_column(Float)
     andil: Mapped[float | None] = mapped_column(Float)
+    status_data: Mapped[str | None] = mapped_column(String(120))
+    keterangan: Mapped[str | None] = mapped_column(Text)
 
     commodity: Mapped[Commodity] = relationship()
     flags: Mapped[list["DataQualityFlag"]] = relationship(
@@ -95,7 +78,6 @@ class AnalysisRun(Base):
     status: Mapped[str] = mapped_column(String(20), default="antre")
     ringkasan: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # metrik K=2..5, dsb.
     pesan_error: Mapped[str | None] = mapped_column(Text)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class ClusterResult(Base):
@@ -148,5 +130,7 @@ class FieldNote(Base):
     commodity_id: Mapped[int] = mapped_column(ForeignKey("commodities.id"))
     tanggal: Mapped[date] = mapped_column(Date)
     catatan: Mapped[str] = mapped_column(Text)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    penulis: Mapped[str] = mapped_column(
+        String(100), default="TPID Kota Palu", server_default="TPID Kota Palu"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

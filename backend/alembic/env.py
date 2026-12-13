@@ -24,12 +24,27 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    is_sqlite = url.startswith("sqlite")
     with make_engine(url).connect() as connection:
+        if is_sqlite:
+            # SQLite batch_alter_table membangun ulang tabel (DROP + RENAME); membutuhkan
+            # foreign_keys=OFF selama DDL lalu diverifikasi dengan foreign_key_check.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            for (tmp_name,) in connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '_alembic_tmp_%'"
+            ).fetchall():
+                connection.exec_driver_sql(f'DROP TABLE "{tmp_name}"')
         # render_as_batch: SQLite tidak mendukung sebagian besar ALTER TABLE.
         context.configure(connection=connection, target_metadata=target_metadata,
                           render_as_batch=True)
         with context.begin_transaction():
             context.run_migrations()
+        if is_sqlite:
+            fk_errors = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            if fk_errors:
+                raise RuntimeError(f"Pelanggaran foreign key pascamigrasi: {fk_errors}")
+        connection.commit()
 
 
 if context.is_offline_mode():

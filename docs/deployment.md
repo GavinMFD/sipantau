@@ -18,11 +18,9 @@ cp .env.example .env
 
 Isi `backend/.env`:
 - `DATABASE_URL=postgresql+psycopg://user:password@host:5432/sipantau`
-- `JWT_SECRET=<string acak minimal 32 karakter>` (buat lewat `python -c "import secrets; print(secrets.token_urlsafe(48))"`)
 - `CORS_ORIGINS=["https://sipantau.palukota.go.id"]`
-- `FIRST_ADMIN_USERNAME=admin` dan `FIRST_ADMIN_PASSWORD=<sandi kuat>` (hanya dibutuhkan saat seed pertama; boleh dikosongkan kembali setelahnya).
 
-Jalankan migrasi dan seed (idempoten):
+Jalankan migrasi dan seed komoditas (idempoten):
 
 ```bash
 alembic upgrade head
@@ -47,4 +45,4 @@ npm run build   # menghasilkan frontend/dist/
 
 Sajikan `frontend/dist/` lewat Nginx/Caddy (dengan fallback SPA ke `index.html`) dan proksikan `/api/` ke `http://127.0.0.1:8000` di belakang HTTPS.
 
-> **Catatan keamanan jaringan publik:** saat ini token JWT disimpan di `localStorage` pada browser. Jika aplikasi dibuka ke jaringan publik (di luar intranet TPID), pindahkan penyimpanan token ke cookie `HttpOnly; Secure; SameSite=Lax`.
+> **Catatan jaringan publik:** karena aplikasi berjalan tanpa mekanisme login internal, batasi akses endpoint tulis (`/api/data/upload`, `/api/runs`, `/api/notes*`, `/api/data-quality/*`) di tingkat jaringan/reverse-proxy (mis. intranet TPID atau Basic Auth/SSO di Nginx/Caddy) apabila dipasang di internet publik.

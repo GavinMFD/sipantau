@@ -1,12 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import { useAuth } from "../components/useAuth";
 import type { Commodity, FieldNote } from "../types";
 
 export function NotesPage() {
-  const { user } = useAuth();
-  const canWrite = user?.role === "admin" || user?.role === "analis";
-
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [filterCommodity, setFilterCommodity] = useState<string>("");
   const [notes, setNotes] = useState<FieldNote[]>([]);
@@ -104,7 +100,7 @@ export function NotesPage() {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Catatan Lapangan TPID</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800">Catatan Lapangan TPID</h1>
         <p className="text-sm text-slate-600">
           Konteks kualitatif pasar (pasokan, cuaca, distribusi) sebagai pendamping angka statistik.
         </p>
@@ -121,8 +117,7 @@ export function NotesPage() {
         </p>
       )}
 
-      {canWrite && (
-        <form onSubmit={onSubmit} className="space-y-3 rounded-lg bg-white p-4 shadow-sm">
+      <form onSubmit={onSubmit} className="space-y-3 pp-card">
           <h2 className="font-medium">Tambah Catatan Lapangan</h2>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-sm">
@@ -170,7 +165,6 @@ export function NotesPage() {
             {saving ? "Menyimpan…" : "Simpan catatan"}
           </button>
         </form>
-      )}
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,17 +192,15 @@ export function NotesPage() {
           </p>
         ) : (
           <ul className="space-y-2">
-            {notes.map((n) => {
-              const canManage = user && (user.role === "admin" || user.id === n.user_id);
-              return (
-                <li key={n.id} className="rounded-lg bg-white p-4 shadow-sm">
+            {notes.map((n) => (
+                <li key={n.id} className="pp-card">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span className="font-semibold text-emerald-800">{n.komoditas}</span>
                     <div className="flex flex-wrap items-center gap-3">
                       <span>
                         {n.tanggal} · {n.penulis}
                       </span>
-                      {canManage && editId !== n.id && confirmDeleteId !== n.id && (
+                      {editId !== n.id && confirmDeleteId !== n.id && (
                         <span className="flex gap-2">
                           <button
                             type="button"
@@ -283,8 +275,7 @@ export function NotesPage() {
                     <p className="mt-1 text-sm text-slate-800">{n.catatan}</p>
                   )}
                 </li>
-              );
-            })}
+            ))}
           </ul>
         )}
       </div>

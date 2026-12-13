@@ -19,7 +19,7 @@ from app.models import (
     Observation,
 )
 from app.schemas.analysis import ForecastItem, ForecastPoint, Keandalan
-from app.services.analysis import clean, mae_mape_table
+from app.services.analysis import clean, mae_mape_table, max_eval_iter, primary_model_for_run
 
 router = APIRouter(prefix="/public", tags=["publik"])
 
@@ -114,19 +114,21 @@ def public_overview(db: Session = Depends(get_db)) -> PublicOverview:
     for f in fc_rows:
         by_com.setdefault(f.commodity_id, []).append(f)
 
-    mae = mae_mape_table(db, run.id, MAIN_ITERS).set_index(["commodity_id", "model"])["mae"]
+    n_all = max_eval_iter(db, run.id) or MAIN_ITERS
+    primary = primary_model_for_run(run)
+    mae = mae_mape_table(db, run.id, n_all).set_index(["commodity_id", "model"])["mae"]
     arima = (run.ringkasan or {}).get("arima", {})
     proyeksi = []
     for cid, pts in by_com.items():
         nama = names[cid]
         m = {
             mod: clean(mae.get((cid, mod))) if (cid, mod) in mae.index else None
-            for mod in ("ARIMA-AIC", "Rata-rata latih", "Nol")
+            for mod in (primary, "Rata-rata latih", "Nol")
         }
         rel = assess(
             [p.ci_low for p in pts],
             [p.ci_high for p in pts],
-            m["ARIMA-AIC"],
+            m[primary],
             m["Nol"],
             m["Rata-rata latih"],
         )
@@ -141,7 +143,7 @@ def public_overview(db: Session = Depends(get_db)) -> PublicOverview:
                     for p in pts
                 ],
                 baseline_rata_rata=diag.get("rata_rata_data", 0.0),
-                mae_model=m["ARIMA-AIC"],
+                mae_model=m[primary],
                 mae_rata_rata=m["Rata-rata latih"],
                 mae_nol=m["Nol"],
                 keandalan=Keandalan(rendah=rel.rendah, alasan=rel.alasan),

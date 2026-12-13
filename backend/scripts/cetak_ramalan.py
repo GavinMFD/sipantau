@@ -13,7 +13,7 @@ rows = []
 for c in mtm.columns:
     f = forecast(mtm[c], 6)
     for h in range(6):
-        orde = "x".join(map(str, f.selection.aic.order))
+        orde = "x".join(map(str, f.selection.terpilih.order))
         rows.append((c, h + 1, f.bulan[h].strftime("%Y-%m"), orde,
                      round(f.nilai[h], 2), round(f.ci_low[h], 2), round(f.ci_high[h], 2),
                      round(f.ci_high[h] - f.ci_low[h], 2), f.selection.ljung_lolos))

@@ -8,6 +8,7 @@ import pytest
 
 from app.analytics.data_quality import (
     JENIS_DISKONTINUITAS,
+    JENIS_ESTIMASI,
     JENIS_SELISIH,
     DataValidationError,
     detect_flags,
@@ -111,3 +112,25 @@ def test_data_dummy_lengkap_dan_anomali_terdeteksi() -> None:
     expected = sorted([(n, "2024-01", JENIS_DISKONTINUITAS) for n in NAMES]
                       + [("Tomat", "2025-03", JENIS_SELISIH), ("Tomat", "2025-04", JENIS_SELISIH)])
     assert found == expected
+
+
+def test_baris_estimasi_ditandai_flag_data_estimasi() -> None:
+    raw = pd.DataFrame({
+        "bulan": ["2025-02", "2025-03", "2025-04"],
+        "komoditas": ["Tomat", "Tomat", "Tomat"],
+        "ihk": ["64.21", "57.91", "63.66"],
+        "mtm": ["-7.61", "-9.81", "9.93"],
+        "Status_Data": [
+            "Sesuai file sumber BPS",
+            "ESTIMASI - belum ada angka resmi",
+            "Sesuai file sumber BPS",
+        ],
+        "Keterangan": ["", "Diganti estimasi dari MtM Apr-2025.", ""],
+    })
+    df = validate(raw, NAMES).data
+    flags = detect_flags(df)
+    assert len(flags) == 1
+    f = flags[0]
+    assert f.komoditas == "Tomat" and f.bulan == pd.Timestamp("2025-03-01")
+    assert f.jenis == JENIS_ESTIMASI
+    assert "ESTIMASI" in f.keterangan and "MtM Apr-2025" in f.keterangan

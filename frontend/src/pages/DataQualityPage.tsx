@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import { useAuth } from "../components/useAuth";
+import { notifyDataChanged } from "../components/format";
 import type {
   Commodity,
   DataQualityResponse,
@@ -12,6 +13,7 @@ import type {
 const JENIS_LABEL: Record<string, string> = {
   diskontinuitas_tahun_dasar: "Diskontinuitas tahun dasar",
   selisih_mtm_ihk: "Selisih MtM vs IHK",
+  data_estimasi: "Data estimasi",
 };
 
 const STATUS_LABEL: Record<StatusKonfirmasi, string> = {
@@ -29,9 +31,6 @@ function fmtNum(v: number | null): string {
 }
 
 export function DataQualityPage() {
-  const { user } = useAuth();
-  const canEdit = user?.role === "admin" || user?.role === "analis";
-
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [selectedCommodity, setSelectedCommodity] = useState<string>("");
   const [dq, setDq] = useState<DataQualityResponse | null>(null);
@@ -39,7 +38,10 @@ export function DataQualityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [lastReplaced, setLastReplaced] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
@@ -83,14 +85,20 @@ export function DataQualityPage() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await api<UploadResult>("/data/upload", { method: "POST", body: form });
+      const path = replaceExisting ? "/data/upload?replace=true" : "/data/upload";
+      const res = await api<UploadResult>(path, { method: "POST", body: form });
       setUploadResult(res);
+      setLastReplaced(replaceExisting);
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setRefreshKey((k) => k + 1);
+      notifyDataChanged();
     } catch (err) {
       if (err instanceof ApiError) {
         setUploadMessage(err.message);
         setUploadErrors(err.errors);
+      } else if (err instanceof Error && err.message) {
+        setUploadMessage(`Unggah gagal: ${err.message}`);
       } else {
         setUploadMessage("Unggah gagal.");
       }
@@ -119,7 +127,7 @@ export function DataQualityPage() {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Data & Kualitas Data</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800">Data & Kualitas Data</h1>
         <p className="text-sm text-slate-600">
           Analisis menggunakan kolom MtM publikasi BPS apa adanya. Baris yang ditandai tidak dihapus
           atau diubah secara otomatis.
@@ -132,8 +140,7 @@ export function DataQualityPage() {
         </p>
       )}
 
-      {canEdit && (
-        <form onSubmit={onUpload} className="space-y-3 rounded-lg bg-white p-4 shadow-sm">
+      <form onSubmit={onUpload} className="space-y-3 pp-card">
           <h2 className="font-medium">Unggah Data BPS (CSV / Excel)</h2>
           <p className="text-xs text-slate-600">
             Kolom wajib: <code>bulan, komoditas, ihk, mtm</code> (opsional:{" "}
@@ -141,6 +148,7 @@ export function DataQualityPage() {
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <input
+              ref={fileInputRef}
               type="file"
               aria-label="Pilih berkas CSV atau Excel"
               accept=".csv,.xlsx,.xls"
@@ -155,11 +163,27 @@ export function DataQualityPage() {
               {uploading ? "Mengunggah…" : "Unggah"}
             </button>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={replaceExisting}
+              onChange={(e) => setReplaceExisting(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            <span>
+              Ganti seluruh data yang ada (hapus data lama, hanya simpan isi berkas ini — cocok
+              untuk menganalisis 1 tahun tertentu saja)
+            </span>
+          </label>
           {uploadResult && (
             <p role="status" className="rounded bg-emerald-50 p-2 text-sm text-emerald-800">
+              {lastReplaced ? "Data lama diganti. " : ""}
               Berhasil memproses {uploadResult.jumlah_baris} baris ({uploadResult.ditambah} baru,{" "}
               {uploadResult.diperbarui} diperbarui, {uploadResult.tidak_berubah} tetap). Flag
-              terdeteksi: {uploadResult.jumlah_flag}.
+              terdeteksi: {uploadResult.jumlah_flag}.{" "}
+              <Link to="/riwayat" className="font-medium underline">
+                Jalankan ulang analisis →
+              </Link>
             </p>
           )}
           {uploadMessage && (
@@ -175,7 +199,6 @@ export function DataQualityPage() {
             </div>
           )}
         </form>
-      )}
 
       {dq && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -213,7 +236,7 @@ export function DataQualityPage() {
 
       <div className="space-y-2">
         <h2 className="text-lg font-medium">Flag Kualitas Data ({dq?.flags.length ?? 0})</h2>
-        <div className="overflow-x-auto rounded-lg bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="border-b bg-slate-100 text-xs uppercase text-slate-600">
               <tr>
@@ -243,24 +266,20 @@ export function DataQualityPage() {
                   </td>
                   <td className="px-3 py-2 text-slate-700">{f.keterangan}</td>
                   <td className="whitespace-nowrap px-3 py-2">
-                    {canEdit ? (
-                      <select
-                        aria-label={`Status konfirmasi ${f.komoditas} ${fmtBulan(f.bulan)}`}
-                        value={f.status_konfirmasi_bps}
-                        onChange={(e) =>
-                          void onStatusChange(f.id, e.target.value as StatusKonfirmasi)
-                        }
-                        className="rounded border px-2 py-1 text-xs"
-                      >
-                        {(Object.keys(STATUS_LABEL) as StatusKonfirmasi[]).map((k) => (
-                          <option key={k} value={k}>
-                            {STATUS_LABEL[k]}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span>{STATUS_LABEL[f.status_konfirmasi_bps]}</span>
-                    )}
+                    <select
+                      aria-label={`Status konfirmasi ${f.komoditas} ${fmtBulan(f.bulan)}`}
+                      value={f.status_konfirmasi_bps}
+                      onChange={(e) =>
+                        void onStatusChange(f.id, e.target.value as StatusKonfirmasi)
+                      }
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      {(Object.keys(STATUS_LABEL) as StatusKonfirmasi[]).map((k) => (
+                        <option key={k} value={k}>
+                          {STATUS_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                 </tr>
               ))}
@@ -289,7 +308,7 @@ export function DataQualityPage() {
           </label>
         </div>
 
-        <div className="max-h-96 overflow-auto rounded-lg bg-white shadow-sm">
+        <div className="max-h-96 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="sticky top-0 border-b bg-slate-100 text-xs uppercase text-slate-600">
               <tr>

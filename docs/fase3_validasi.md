@@ -1,40 +1,43 @@
-# Validasi Fase 3 terhadap angka acuan skripsi
+# Validasi Pipeline Analitik — Data Baru 46 Bulan (v1.1) & Riwayat Skripsi (v1.0)
 
-Data: `data/raw/bps_palu_inflasi_2023_2026.csv` (BPS asli, 344 observasi, 43 bulan × 8 komoditas).
-Versi (dikunci `==` di `pyproject.toml`, dicatat di `analysis_runs.parameter`): statsmodels 0.15.0,
+Data aktif: `data/raw/bps_palu_inflasi_2023_2026.csv` (**368 observasi**, **46 bulan × 8 komoditas**, Januari 2023 – Oktober 2026).
+Versi pustaka (dikunci `==` di `pyproject.toml`, dicatat di `analysis_runs.parameter`): statsmodels 0.15.0,
 scikit-learn 1.9.1, pandas 3.1.1, numpy 2.5.5, scipy 1.18.1, Python 3.14.
-Reproduksi: `pytest tests/test_analytics.py`; ringkasan manual: `scripts/bandingkan_acuan.py --eval`.
+Reproduksi otomatis: `pytest tests/test_analytics.py`; eksplorasi manual: `python scripts/bandingkan_acuan.py --eval`.
 
-## Keputusan metode (dikonfirmasi pengguna)
+## Pembaruan Data & Metode (Pipeline v1.1)
 
-- ARIMA: `statsmodels.tsa.arima.model.ARIMA(order=(p,0,q), trend="c")`, MLE.
-- Iterasi evaluasi: ADF + pemilihan (p,q) AIC diulang dari data latih saja; **tanpa** fallback Ljung-Box (skripsi Bab 4.1.4). Fallback hanya untuk model final (`forecast()`).
-- MAPE: observasi aktual = 0 dikeluarkan dan jumlahnya dicatat (`ev.attrs["aktual_nol_dikeluarkan"]`; = 0 pada Nov 2025–Jul 2026). MAE tidak terpengaruh.
+1. **Data 46 bulan (Jan 2023 – Okt 2026)**:
+   - Tambahan 3 bulan baru (**Agustus – Oktober 2026**, 24 observasi) yang lolos uji konsistensi internal IHK vs MtM.
+   - Koreksi sementara baris **Tomat Maret 2025** (`IHK 57,91; MtM -9,81%`, menggantikan anomali berkas lama `IHK 89,54; MtM 0,00%`) yang ditandai otomatis sebagai flag kualitas data `data_estimasi` (bersama 8 flag `diskontinuitas_tahun_dasar` Januari 2024; total **9 flag**).
+2. **Perbaikan Seleksi Orde ARIMA untuk Sampel Pendek**:
+   - **Penyaringan batas keterbalikan MA**: kandidat dengan `|akar MA| < 1,05` disaring bila tersedia kandidat lain yang keterbalikannya sehat, sehingga menghilangkan *pile-up* akar unit MA yang sebelumnya muncul pada 4 komoditas.
+   - **Seleksi utama berbasis BIC & pembanding berbasis AICc**: menggantikan AIC murni yang *overfit* pada sampel pendek (`n = 34..46`). Model utama menggunakan `ARIMA-BIC` bersih (+ uji *white noise* Ljung-Box lag 10 pada model final), sedangkan `ARIMA-AIC` menggunakan koreksi sampel kecil Hurvich-Tsai (`AICc`).
+3. **Jendela Evaluasi Dinamis**:
+   - Evaluasi *expanding window* (`INITIAL_TRAIN = 34`, mulai Nov 2025) kini otomatis mengikuti seluruh bulan yang tersedia (`46 - 34 = 12` iterasi, Nov 2025 – Okt 2026), sembari tetap menyediakan ringkasan jendela awal 5 iterasi (Nov 2025 – Mar 2026).
 
-## Hasil
+## Ringkasan Hasil Pipeline v1.1 (46 Bulan, Jan 2023 – Okt 2026)
 
-| Acuan | Skripsi | Hasil | Status |
+| Metrik | Sebelum Perbaikan (AIC lama, 46 bln) | Sesudah Perbaikan (v1.1, 46 bln) | Catatan |
 |---|---|---|---|
-| Silhouette K=2/3/4/5 | 0,6605 / 0,5896 / 0,4163 / 0,5425 | identik | ✅ |
-| SSE, DBI (K=2) | 7,2481; 0,4468 | identik | ✅ |
-| Ukuran klaster K=2 | 3 dan 5 | 3 dan 5 | ✅ |
-| Rata-rata std volatil / stabil | 25,38 / 6,18 | 25,38 / 6,18 (ddof=1) | ✅ |
-| Silhouette Bawang Merah | 0,535 | 0,535 | ✅ |
-| Orde AIC 8 komoditas, d=0 | spesifikasi | identik | ✅ |
-| MAE ARIMA-AIC / BIC / rata-rata latih / nol / naive (5 iter) | 10,79 / 10,01 / 9,65 / 9,69 / 14,44 | 10,795 / 10,005 / 9,646 / 9,686 / 14,444 | ✅ |
-| MAE Beras / Cabai Rawit / Cabai Merah | 1,81 / 27,65 / 20,70 | identik | ✅ |
-| MAPE rata-rata ARIMA-AIC | 174,2% | 174,16% | ✅ |
-| Ramalan 6 bulan (Tabel 4.8), toleransi 0,01 | 48 nilai | seluruhnya cocok | ✅ |
-| Lebar IK 95% bulan pertama (toleransi 0,1) | 8 nilai | seluruhnya cocok | ✅ |
-| IK 95% bulan pertama mencakup nol, 8 komoditas | ya | ya | ✅ |
+| Observasi & Flag | 368 obs | 368 obs, 9 flag (8 tahun dasar + 1 estimasi) | ✅ |
+| Silhouette K=2 / 3 / 4 / 5 | 0,7068 / 0,6356 / 0,4797 / 0,5315 | **0,7068** / 0,6356 / 0,4797 / 0,5315 | K=2 terpilih (ukuran 3 & 5) |
+| SSE & DBI (K=2) | 6,0052; 0,3893 | **6,0052**; **0,3893** | membaik dari 43 bln (7,2481; 0,4468) |
+| Rata-rata std Volatil / Stabil | 25,87 / 6,11 | **25,87** / **6,11** | Pengamatan Khusus: Bawang Merah (sil 0,584) |
+| Model dengan akar MA di batas (`<1,05`) | 4 dari 8 komoditas | **0 dari 8 komoditas** | seluruh model terpilih lolos Ljung-Box |
+| Rata-rata MAE 5 iter (Nov 25 – Mar 26) | 10,84 (ARIMA-AIC lama) | **9,74** (ARIMA-BIC) / **9,71** (ARIMA-AICc) | Rata-rata latih 9,67; Nol 9,69 |
+| Rata-rata MAE 12 iter (Nov 25 – Okt 26) | 11,84 (ARIMA-AIC lama) | **11,10** (ARIMA-BIC) / **11,39** (ARIMA-AICc) | mengungguli Nol (11,19) & Naive (15,69); Rata-rata latih 11,08 |
+| MAE Beras 12 iter | 1,36 (ARIMA-AIC lama) | **0,91** (ARIMA-BIC) | mengungguli Nol (1,07) & Rata-rata latih (1,16) |
+| MAPE rata-rata 12 iter | 187,5% (ARIMA-AIC lama) | **119,9%** (ARIMA-BIC) | turun 67,6 poin persentase |
+| Horizon proyeksi 6 bulan | Nov 2026 – Apr 2027 | **Nov 2026 – Apr 2027** | IK 95% bulan ke-1 masih mencakup nol pada 8 komoditas |
 
-Uji ketahanan 9 iterasi: MAE AIC 11,30; BIC 10,65; rata-rata latih 10,52; nol 10,43; naive 16,23.
+### Orde Model Final Terpilih (v1.1, 46 Bulan)
 
-**Riwayat selisih:** sebelum fallback Ljung-Box dikeluarkan dari iterasi evaluasi, MAPE 178,0% (MAE AIC 10,80). Penyebabnya perbedaan aturan seleksi, bukan rumus MAPE. Kini seluruh angka acuan tereproduksi; tidak ada selisih tersisa.
+- **Beras**: `ARIMA(0,0,1)` (`LB p = 0,815`, `JB p = 0,0002`)
+- **Bawang Merah**: `ARIMA(2,0,0)` (`LB p = 0,284`, `JB p = 0,5870`)
+- **Daging Ayam Ras**: `ARIMA(0,0,1)` (`LB p = 0,078`, `JB p = 0,1223`)
+- **Bawang Putih, Cabai Merah, Cabai Rawit, Telur Ayam Ras, Tomat**: `ARIMA(0,0,0)` dengan konstanta (deret sudah *white noise* pada `LB p > 0,11`, sehingga model menyusut secara parsimonius tanpa *overfitting* komponen ARMA semu).
 
-## Catatan interpretasi
+## Riwayat Acuan Awal Skripsi (v1.0 — 43 Bulan, Jan 2023 – Jul 2026)
 
-- **"Pengamatan Khusus"**: aturan implementasi = anggota klaster Stabil dengan silhouette terendah → Bawang Merah (0,535). Heuristik; Cabai Rawit (0,491) lebih rendah tetapi berada di klaster volatil.
-- **MA(1) di batas keterbalikan**: keempat model ber-q=1 (Telur, Bawang Merah, Cabai Merah, Cabai Rawit) terdeteksi (|akar MA| < 1,05). Tomat (2,0,2) ikut ditandai (akar MA(2)); temuan tambahan.
-- **Residual tidak normal** (Jarque-Bera p<0,05): Beras, Telur, Tomat terkonfirmasi.
-- Ljung-Box lag 10 tanpa koreksi derajat bebas.
+Sebagai arsip ketertelusuran, sebelum penambahan data Agu–Okt 2026 dan perbaikan seleksi sampel pendek v1.1, pipeline v1.0 mereproduksi angka skripsi 43 bulan: Silhouette `K=2` `0,6605` (`SSE 7,2481; DBI 0,4468`), MAE 5 iterasi `ARIMA-AIC 10,79` / `ARIMA-BIC 10,01` / `Rata-rata latih 9,65` / `Nol 9,69` / `Naive 14,44`, serta MAPE `174,2%`.

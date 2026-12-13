@@ -8,19 +8,27 @@
 
 | Fase | Isi | Status |
 |---|---|---|
-| 1 | Fondasi: repo, DB, migrasi, auth berperan, seed 8 komoditas | ✅ |
+| 1 | Fondasi: repo, DB, migrasi, seed 8 komoditas | ✅ |
 | 2 | Unggah data & kualitas data | ✅ |
 | 3 | Pipeline analitik (K-Means, ARIMA, evaluasi) + verifikasi angka skripsi | ✅ |
 | 4 | API hasil analisis & lencana keandalan terpusat | ✅ |
-| 5 | Frontend lengkap (halaman publik + panel TPID + kelola pengguna + login) | ✅ |
+| 5 | Frontend dashboard terpadu tanpa login | ✅ |
 | 6 | Jalankan ulang analisis (background task + polling), ekspor CSV/PDF | ✅ |
 | 7 | Hardening: test integrasi, handler error terpusat, dokumentasi, notebook validasi | ✅ |
 
 ## Halaman Aplikasi
 
-- **Beranda Publik (`/`, tanpa login):** tampilan masyarakat ala SP2KP berisi peta batas 13 kabupaten/kota Sulawesi Tengah (menyorot Kota Palu sesuai cakupan data BPS), grafik perkembangan MtM + proyeksi 6 bulan (IK 95%, baseline, lencana *Keandalan rendah*, teks standar), dan tabel perbandingan 8 komoditas.
-- **Panel TPID (`/panel`, wajib login):** ringkasan klaster, status keandalan, peringatan kualitas data, ekspor PDF, serta navigasi ke **Klasterisasi** (`/klaster`), **Proyeksi** (`/proyeksi`), **Evaluasi Model** (`/evaluasi`), **Data & Kualitas Data** (`/data`), **Catatan Lapangan** (`/catatan`), **Catatan Keterbatasan** (`/keterbatasan`), dan **Riwayat Analisis** (`/riwayat`).
-- **Kelola Pengguna (`/pengguna`, khusus `admin`):** melihat daftar akun dan menambah akun baru (`admin`, `analis`, `viewer`).
+Seluruh fitur tergabung dalam satu dashboard terpadu tanpa halaman login maupun pembagian peran:
+
+- **Ringkasan (`/`):** ringkasan klaster volatilitas, status keandalan proyeksi, peringatan kualitas data, serta ekspor PDF & PNG.
+- **Peta Pemantauan (`/peta`):** peta batas 13 kabupaten/kota Sulawesi Tengah (menyorot Kota Palu sesuai cakupan data BPS), grafik perkembangan MtM + proyeksi 6 bulan (IK 95%, baseline, lencana *Keandalan rendah*, teks standar), dan tabel perbandingan 8 komoditas.
+- **Klasterisasi (`/klaster`):** hasil K-Means (`K = 2..5`), Silhouette, PCA 2D, dan komoditas pengamatan khusus.
+- **Peramalan (`/proyeksi`):** proyeksi ARIMA 6 bulan ke depan per komoditas beserta diagnostik residual dan lencana keandalan.
+- **Evaluasi & Metodologi (`/evaluasi`):** perbandingan MAE/MAPE *expanding window* terhadap model *baseline* dan unduh CSV evaluasi.
+- **Data & Kualitas Data (`/data`):** unggah data BPS (CSV/Excel, mode tambah/perbarui maupun ganti seluruh data) dan konfirmasi *flag* kualitas data.
+- **Catatan Lapangan (`/catatan`):** tambah, ubah, dan hapus konteks kualitatif pasar pendamping angka statistik.
+- **Keterbatasan (`/keterbatasan`):** batasan metodologis dan kualitas data.
+- **Riwayat Analisis (`/riwayat`):** jalankan ulang pipeline analisis di latar belakang (*polling* otomatis) serta unduh hasil CSV/PDF per *run*.
 
 ## Struktur
 
@@ -35,7 +43,7 @@ docs/       ERD, use case, API, deployment, validasi Fase 3
 ## Dokumentasi
 
 - [ERD & Skema Basis Data](docs/erd.md)
-- [Use Case & Matriks Hak Akses](docs/use_case.md)
+- [Use Case Aplikasi](docs/use_case.md)
 - [Referensi API](docs/api.md)
 - [Validasi Angka Skripsi (Fase 3)](docs/fase3_validasi.md)
 - [Panduan Deployment](docs/deployment.md)
@@ -51,9 +59,9 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
-copy .env.example .env            # isi JWT_SECRET (>=32 karakter) dan FIRST_ADMIN_PASSWORD
+copy .env.example .env            # opsional: sesuaikan DATABASE_URL / CORS_ORIGINS
 alembic upgrade head              # buat/ubah skema DB
-python -m app.services.seed       # 8 komoditas + admin pertama (idempoten)
+python -m app.services.seed       # seed 8 komoditas (idempoten)
 uvicorn app.main:app --reload     # http://localhost:8000/docs
 ```
 
@@ -67,9 +75,7 @@ npm install
 npm run dev                       # http://localhost:5173 (/api diproksikan ke :8000)
 ```
 
-Setelah kedua server berjalan:
-- Buka `http://localhost:5173/` untuk **Beranda Publik** (peta Sulawesi Tengah & pemantauan 8 komoditas, tanpa login).
-- Klik **Masuk** (`/masuk`) untuk membuka **Panel TPID** (`/panel`) dan menu **Pengguna** (`/pengguna`, khusus `admin`).
+Setelah kedua server berjalan, buka `http://localhost:5173/` untuk langsung mengakses seluruh menu dashboard.
 
 ### Docker (opsional)
 

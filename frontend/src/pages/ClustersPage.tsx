@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  Bar,
   CartesianGrid,
-  Legend,
+  Cell,
+  ComposedChart,
+  LabelList,
+  Line,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -11,10 +16,42 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "../api/client";
-import type { ClustersResponse } from "../types";
+import { clusterColor, clusterRank, fmtNum, isVolatile } from "../components/format";
+import { Alert, Badge, Card, ClusterBadge, ErrorNote, Loading, PageHeader } from "../components/ui";
+import type { ClusterMember, ClustersResponse } from "../types";
 
-function fmt(v: number | null | undefined, digits = 2): string {
-  return v === null || v === undefined ? "—" : v.toFixed(digits).replace(".", ",");
+interface Centroid {
+  label: string;
+  pc1: number;
+  pc2: number;
+}
+
+function CentroidShape(props: { cx?: number; cy?: number; payload?: Centroid }) {
+  const { cx = 0, cy = 0, payload } = props;
+  const label = payload?.label ?? "";
+  const vol = isVolatile(label);
+  const color = clusterColor(label);
+  return (
+    <g>
+      <circle
+        cx={cx}
+        cy={cy}
+        r={vol ? 58 : 66}
+        fill={color}
+        fillOpacity={0.07}
+        stroke={color}
+        strokeOpacity={0.32}
+        strokeWidth={1}
+        strokeDasharray="4 3"
+      />
+      <path
+        d={`M${cx - 5} ${cy - 5}L${cx + 5} ${cy + 5}M${cx + 5} ${cy - 5}L${cx - 5} ${cy + 5}`}
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+    </g>
+  );
 }
 
 export function ClustersPage() {
@@ -41,194 +78,248 @@ export function ClustersPage() {
     };
   }, [runId]);
 
-  if (error) {
-    return (
-      <section className="space-y-3">
-        <h1 className="text-2xl font-semibold">Klasterisasi</h1>
-        <p role="alert" className="rounded bg-amber-50 p-3 text-sm text-amber-900">
-          {error}
-        </p>
-      </section>
-    );
-  }
-  if (!data) return <p className="text-sm text-slate-500">Memuat hasil klasterisasi…</p>;
+  const sorted: ClusterMember[] = useMemo(() => {
+    if (!data) return [];
+    return [...data.anggota].sort((a, b) => {
+      const ra = clusterRank(a.label);
+      const rb = clusterRank(b.label);
+      return ra !== rb ? ra - rb : (b.fitur.std ?? 0) - (a.fitur.std ?? 0);
+    });
+  }, [data]);
+
+  const centroids: Centroid[] = useMemo(() => {
+    if (!data) return [];
+    const groups = Array.from(new Set(data.anggota.map((a) => a.label)));
+    return groups.map((label) => {
+      const m = data.anggota.filter((a) => a.label === label && a.pc1 !== null && a.pc2 !== null);
+      return {
+        label,
+        pc1: m.reduce((s, a) => s + (a.pc1 ?? 0), 0) / Math.max(m.length, 1),
+        pc2: m.reduce((s, a) => s + (a.pc2 ?? 0), 0) / Math.max(m.length, 1),
+      };
+    });
+  }, [data]);
+
+  if (error) return <ErrorNote title="Segmentasi Volatilitas Komoditas Pangan" message={error} />;
+  if (!data) return <Loading>Memuat hasil klasterisasi…</Loading>;
 
   const groups = Array.from(new Set(data.anggota.map((a) => a.label)));
-  const pc1Pct = ((data.pca_variance[0] ?? 0) * 100).toFixed(1).replace(".", ",");
-  const pc2Pct = ((data.pca_variance[1] ?? 0) * 100).toFixed(1).replace(".", ",");
+  const pc1Pct = fmtNum((data.pca_variance[0] ?? 0) * 100, 1);
+  const pc2Pct = fmtNum((data.pca_variance[1] ?? 0) * 100, 1);
+  const kMax = Math.max(...data.metrik.map((m) => m.k));
+  const kMin = Math.min(...data.metrik.map((m) => m.k));
+  const barData = data.metrik.map((m) => ({
+    name: m.k === data.k_terbaik ? `K = ${m.k} (Terpilih)` : `K = ${m.k}`,
+    k: m.k,
+    silhouette: Number(m.silhouette.toFixed(4)),
+  }));
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Klasterisasi Kerentanan Harga (K-Means)</h1>
-        <p className="text-sm text-slate-600">
-          Run #{data.run_id} · K terpilih: <strong>{data.k_terbaik}</strong> (berdasarkan
-          Silhouette tertinggi, standardisasi Z-score antar komoditas).
-        </p>
-      </div>
+      <PageHeader
+        title={`Segmentasi Volatilitas ${data.anggota.length} Komoditas Pangan`}
+        subtitle="Pengelompokan berbasis fitur statistik inflasi MtM dengan reduksi dimensi PCA dan validasi Silhouette."
+      />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {groups.map((label) => {
-          const members = data.anggota.filter((a) => a.label === label);
-          const isVolatil = label === "Volatil Tinggi";
-          return (
-            <div
-              key={label}
-              className={`rounded-lg border-l-4 bg-white p-4 shadow-sm ${
-                isVolatil ? "border-red-600" : "border-emerald-600"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">
-                  {label} ({members.length} komoditas)
-                </h2>
-                <span className="text-xs text-slate-600">
-                  Rata-rata std: {fmt(data.rata_std[label])}
-                </span>
-              </div>
-              <ul className="mt-2 space-y-1 text-sm">
-                {members.map((m) => (
-                  <li key={m.commodity_id} className="flex items-center justify-between">
-                    <span>
-                      {m.komoditas}
-                      {m.pengamatan_khusus && (
-                        <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
-                          Pengamatan Khusus
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      Silhouette {fmt(m.silhouette, 3)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
-
-      {data.peringatan.length > 0 && (
-        <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <p className="font-medium">Peringatan klaster tunggal (n = 8 komoditas)</p>
-          <ul className="mt-1 list-disc pl-5">
-            {data.peringatan.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-lg bg-white p-4 shadow-sm">
-          <h2 className="mb-2 font-semibold">Visualisasi PCA 2 Komponen</h2>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <Card
+          title="Proyeksi Klaster (PCA)"
+          subtitle={`PC1 (${pc1Pct}% varians) vs PC2 (${pc2Pct}% varians)`}
+        >
+          <div className="h-72 w-full" aria-label="Proyeksi klaster PCA">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <ScatterChart margin={{ top: 10, right: 24, bottom: 18, left: 0 }}>
+                <CartesianGrid stroke="#eef2f6" />
+                <ReferenceLine x={0} stroke="#cbd5e1" strokeDasharray="3 3" />
+                <ReferenceLine y={0} stroke="#cbd5e1" strokeDasharray="3 3" />
                 <XAxis
                   type="number"
                   dataKey="pc1"
                   name="PC1"
-                  label={{ value: `PC1 (${pc1Pct}%)`, position: "insideBottom", offset: -4, fontSize: 11 }}
+                  tick={{ fontSize: 10, fill: "#64748b" }}
+                  tickFormatter={(v: number) => fmtNum(v, 1)}
+                  label={{ value: `PC1 (${pc1Pct}% varians)`, position: "insideBottom", offset: -10, fontSize: 10, fill: "#64748b" }}
                 />
                 <YAxis
                   type="number"
                   dataKey="pc2"
                   name="PC2"
-                  label={{ value: `PC2 (${pc2Pct}%)`, angle: -90, position: "insideLeft", fontSize: 11 }}
+                  tick={{ fontSize: 10, fill: "#64748b" }}
+                  tickFormatter={(v: number) => fmtNum(v, 1)}
+                  label={{ value: `PC2 (${pc2Pct}% varians)`, angle: -90, position: "insideLeft", fontSize: 10, fill: "#64748b" }}
                 />
                 <Tooltip
                   cursor={{ strokeDasharray: "3 3" }}
-                  formatter={(v) => fmt(Number(v))}
+                  formatter={(v) => fmtNum(Number(v))}
                   labelFormatter={(_, payload) =>
                     (payload?.[0]?.payload as { komoditas?: string } | undefined)?.komoditas ?? ""
                   }
                 />
-                <Legend />
                 {groups.map((label) => (
                   <Scatter
                     key={label}
                     name={label}
                     data={data.anggota.filter((a) => a.label === label)}
-                    fill={label === "Volatil Tinggi" ? "#dc2626" : "#059669"}
+                    fill={clusterColor(label)}
                     isAnimationActive={false}
-                  />
+                  >
+                    <LabelList dataKey="komoditas" position="top" fontSize={9} fontWeight={600} fill="#1e293b" />
+                  </Scatter>
                 ))}
+                <Scatter
+                  name="Centroid Klaster"
+                  data={centroids}
+                  shape={(p: unknown) => <CentroidShape {...(p as { cx?: number; cy?: number; payload?: Centroid })} />}
+                  isAnimationActive={false}
+                  legendType="none"
+                />
               </ScatterChart>
             </ResponsiveContainer>
           </div>
-        </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 pt-3 text-xs text-slate-600">
+            {groups.map((label) => (
+              <span key={label} className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ background: clusterColor(label) }} />
+                {label} ({data.anggota.filter((a) => a.label === label).length})
+              </span>
+            ))}
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-[13px] font-bold leading-none text-slate-500">×</span> Centroid Klaster
+            </span>
+          </div>
+        </Card>
 
-        <div className="rounded-lg bg-white p-4 shadow-sm">
-          <h2 className="mb-2 font-semibold">Evaluasi Jumlah Klaster (K = 2..5)</h2>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-slate-100 text-xs uppercase text-slate-600">
-              <tr>
-                <th className="px-2 py-2">K</th>
-                <th className="px-2 py-2 text-right">Silhouette</th>
-                <th className="px-2 py-2 text-right">SSE</th>
-                <th className="px-2 py-2 text-right">DBI</th>
-                <th className="px-2 py-2">Ukuran klaster</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.metrik.map((m) => (
-                <tr key={m.k} className={m.k === data.k_terbaik ? "bg-emerald-50 font-medium" : ""}>
-                  <td className="px-2 py-2">
-                    {m.k} {m.k === data.k_terbaik && "(Terpilih)"}
-                  </td>
-                  <td className="px-2 py-2 text-right">{fmt(m.silhouette, 4)}</td>
-                  <td className="px-2 py-2 text-right">{fmt(m.sse, 4)}</td>
-                  <td className="px-2 py-2 text-right">{fmt(m.dbi, 4)}</td>
-                  <td className="px-2 py-2">{m.ukuran.join(", ")}</td>
+        <Card
+          title="Statistik Deskriptif & Silhouette per Komoditas"
+          subtitle="Metrik laju inflasi MtM (%) periode data"
+        >
+          <div className="-mx-1 overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="sticky top-0">
+                <tr>
+                  <th className="rounded-l-lg px-3 py-2.5">Komoditas</th>
+                  <th className="px-3 py-2.5">Klaster</th>
+                  <th className="px-3 py-2.5 text-right">Simp. Baku</th>
+                  <th className="px-3 py-2.5 text-right">Rentang</th>
+                  <th className="px-3 py-2.5 text-right">Rata-rata</th>
+                  <th className="px-3 py-2.5 text-right">Maks</th>
+                  <th className="px-3 py-2.5 text-right">Min</th>
+                  <th className="rounded-r-lg px-3 py-2.5 text-right">Silhouette</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {sorted.map((a) => (
+                  <tr key={a.commodity_id}>
+                    <td className="px-3 py-3 font-bold text-slate-900">{a.komoditas}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ClusterBadge label={a.label} />
+                        {a.pengamatan_khusus && <Badge tone="warning">Pengamatan Khusus</Badge>}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-right">{fmtNum(a.fitur.std)}</td>
+                    <td className="px-3 py-3 text-right">{fmtNum(a.fitur.rentang)}</td>
+                    <td className="px-3 py-3 text-right">{fmtNum(a.fitur.rata_rata)}</td>
+                    <td className={`px-3 py-3 text-right ${isVolatile(a.label) ? "font-semibold text-[#C8421F]" : ""}`}>
+                      {fmtNum(a.fitur.maks)}
+                    </td>
+                    <td className="px-3 py-3 text-right">{fmtNum(a.fitur.min)}</td>
+                    <td className="px-3 py-3 text-right">{fmtNum(a.silhouette, 3)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </div>
 
-      <div className="rounded-lg bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-semibold">Tabel Fitur MtM per Komoditas</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-slate-100 text-xs uppercase text-slate-600">
-              <tr>
-                <th className="px-3 py-2">Komoditas</th>
-                <th className="px-3 py-2">Klaster</th>
-                <th className="px-3 py-2 text-right">Simpangan Baku</th>
-                <th className="px-3 py-2 text-right">Rentang</th>
-                <th className="px-3 py-2 text-right">Rata-rata</th>
-                <th className="px-3 py-2 text-right">Maksimum</th>
-                <th className="px-3 py-2 text-right">Minimum</th>
-                <th className="px-3 py-2 text-right">Silhouette</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {data.anggota.map((a) => (
-                <tr key={a.commodity_id}>
-                  <td className="px-3 py-2 font-medium">
-                    {a.komoditas}
-                    {a.pengamatan_khusus && (
-                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
-                        Pengamatan Khusus
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">{a.label}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.fitur.std)}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.fitur.rentang)}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.fitur.rata_rata)}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.fitur.maks)}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.fitur.min)}</td>
-                  <td className="px-3 py-2 text-right">{fmt(a.silhouette, 3)}</td>
+      <Card
+        title={
+          <span className="inline-flex items-center gap-2">
+            Pemilihan Jumlah Klaster (K)
+            <Badge tone="success">K = {data.k_terbaik} Terpilih</Badge>
+          </span>
+        }
+        subtitle={`Perbandingan statis Silhouette Coefficient, Sum of Squared Errors (SSE), Davies-Bouldin Index (DBI), dan ukuran klaster untuk K = ${kMin} sampai K = ${kMax}`}
+      >
+        {data.peringatan.length > 0 && (
+          <div className="mb-5">
+            <Alert>
+              <p className="font-medium">
+                {data.peringatan.length === 1
+                  ? data.peringatan[0]
+                  : `K ≥ 3 menghasilkan klaster beranggota tunggal pada ${data.anggota.length} objek.`}
+              </p>
+              {data.peringatan.length > 1 && (
+                <ul className="mt-1 list-disc pl-5 text-xs">
+                  {data.peringatan.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              )}
+            </Alert>
+          </div>
+        )}
+
+        <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="h-56 w-full" aria-label="Silhouette per jumlah klaster">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <ComposedChart data={barData} margin={{ top: 18, right: 8, left: -18, bottom: 0 }}>
+                <CartesianGrid stroke="#eef2f6" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#334155", fontWeight: 600 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: "#64748b" }} domain={[0, "auto"]} tickFormatter={(v: number) => fmtNum(v)} axisLine={false} tickLine={false} />
+                <Tooltip formatter={(v) => fmtNum(Number(v), 4)} />
+                <Bar dataKey="silhouette" name="Silhouette" barSize={34} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                  {barData.map((d) => (
+                    <Cell key={d.k} fill={d.k === data.k_terbaik ? "#0F766E" : "#CBD5E1"} />
+                  ))}
+                  <LabelList dataKey="silhouette" position="top" fontSize={10} fontWeight={700} formatter={(v: unknown) => fmtNum(Number(v), 4)} />
+                </Bar>
+                <Line type="monotone" dataKey="silhouette" stroke="#0F766E" strokeDasharray="4 3" dot={{ r: 3, fill: "#0F766E" }} isAnimationActive={false} legendType="none" />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="rounded-l-lg px-3 py-2.5">K</th>
+                  <th className="px-3 py-2.5 text-right">Silhouette Coefficient</th>
+                  <th className="px-3 py-2.5 text-right">SSE</th>
+                  <th className="px-3 py-2.5 text-right">DBI</th>
+                  <th className="px-3 py-2.5">Ukuran Klaster</th>
+                  <th className="rounded-r-lg px-3 py-2.5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.metrik.map((m) => {
+                  const chosen = m.k === data.k_terbaik;
+                  const singleton = m.ukuran.some((u) => u === 1);
+                  return (
+                    <tr key={m.k} className={chosen ? "bg-[#EFFCF9]" : ""}>
+                      <td className="px-3 py-3 font-bold text-slate-900">K = {m.k}</td>
+                      <td className={`px-3 py-3 text-right ${chosen ? "font-bold" : ""}`}>{fmtNum(m.silhouette, 4)}</td>
+                      <td className="px-3 py-3 text-right">{fmtNum(m.sse, 4)}</td>
+                      <td className="px-3 py-3 text-right">{fmtNum(m.dbi, 4)}</td>
+                      <td className="px-3 py-3 font-medium text-[#2F6F8F]">{m.ukuran.join(", ")}</td>
+                      <td className="px-3 py-3">
+                        {chosen ? (
+                          <Badge tone="success">Terpilih</Badge>
+                        ) : singleton ? (
+                          <Badge tone="warning">Singleton</Badge>
+                        ) : (
+                          <Badge tone="neutral">Alternatif</Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </Card>
     </section>
   );
 }

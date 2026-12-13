@@ -1,22 +1,37 @@
 """Aplikasi FastAPI SIPANTAU-Palu dengan penanganan galat terpusat."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
-from app.api import analysis, auth, data, export, notes, public
+from app.api import analysis, data, export, notes, public
 from app.core.config import get_settings
+from app.core.db import SessionLocal, engine
+from app.services.analysis import recover_stale_runs
 
 logger = logging.getLogger("sipantau")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if "analysis_runs" in inspect(engine).get_table_names():
+        with SessionLocal() as db:
+            recover_stale_runs(db)
+    yield
+
 
 app = FastAPI(
     title="SIPANTAU-Palu API",
     description="Sistem Informasi Pemantauan Kerentanan dan Proyeksi Harga Pangan Kota Palu",
     version="0.1.0",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -53,7 +68,6 @@ async def unexpected_error_handler(req: Request, exc: Exception) -> JSONResponse
     )
 
 
-app.include_router(auth.router, prefix="/api")
 app.include_router(data.router, prefix="/api")
 app.include_router(analysis.router, prefix="/api")
 app.include_router(export.router, prefix="/api")

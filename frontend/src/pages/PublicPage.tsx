@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   CartesianGrid,
   Line,
@@ -11,7 +10,6 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "../api/client";
-import { useAuth } from "../components/useAuth";
 import { ForecastChart } from "../components/ForecastChart";
 import { STANDARD_FORECAST_NOTE } from "../components/ReliabilityBadge";
 import { SultengMap } from "../components/SultengMap";
@@ -22,7 +20,6 @@ function fmt(v: number | null | undefined): string {
 }
 
 export function PublicPage() {
-  const { user } = useAuth();
   const [data, setData] = useState<PublicOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCommodityId, setSelectedCommodityId] = useState<number | null>(null);
@@ -102,41 +99,7 @@ export function PublicPage() {
   }, [data, activeCommodity]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      {/* Header publik bersih ala SP2KP */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <p className="text-lg font-bold text-emerald-800">SIPANTAU-Palu</p>
-            <p className="text-xs text-slate-600">
-              Sistem Informasi Pemantauan Kerentanan & Proyeksi Harga Pangan — TPID Kota Palu
-            </p>
-          </div>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="font-semibold text-emerald-800">Beranda Publik</span>
-            <Link to="/keterbatasan-publik" className="text-slate-600 hover:text-emerald-800">
-              Catatan Keterbatasan
-            </Link>
-            {user ? (
-              <Link
-                to="/panel"
-                className="rounded-md bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-600"
-              >
-                Panel TPID ({user.username})
-              </Link>
-            ) : (
-              <Link
-                to="/masuk"
-                className="rounded-md border border-emerald-700 px-3 py-1.5 font-medium text-emerald-800 hover:bg-emerald-50"
-              >
-                Masuk
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+    <section className="space-y-6">
         {error && (
           <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
             {error}
@@ -149,7 +112,7 @@ export function PublicPage() {
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Kolom Kiri: Peta Sulawesi Tengah (sorotan Kota Palu) + Grafik */}
             <div className="space-y-6 lg:col-span-7">
-              <div className="space-y-3 rounded-lg bg-white p-4 shadow-sm">
+              <div className="space-y-3 pp-card">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h1 className="text-sm font-bold uppercase tracking-wide text-slate-800">
@@ -206,7 +169,7 @@ export function PublicPage() {
                   catatan={data.catatan}
                 />
               ) : (
-                <div className="space-y-3 rounded-lg bg-white p-4 shadow-sm">
+                <div className="space-y-3 pp-card">
                   <h2 className="text-base font-semibold">
                     Perkembangan MtM (%) — {activeCommodity?.nama ?? ""}
                   </h2>
@@ -248,7 +211,7 @@ export function PublicPage() {
 
             {/* Kolom Kanan: Tabel 8 Komoditas ala SP2KP */}
             <div className="space-y-4 lg:col-span-5">
-              <div className="rounded-lg bg-white p-4 shadow-sm">
+              <div className="pp-card">
                 <div className="mb-3 flex items-center justify-between">
                   <div>
                     <span className="inline-block rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white">
@@ -345,7 +308,6 @@ export function PublicPage() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+    </section>
   );
 }

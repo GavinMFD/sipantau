@@ -1,1 +1,126 @@
 @import "tailwindcss";
+
+/*
+ * Design system PanganPalu Monitor.
+ * Primary teal #0F766E, High Volatility #E5532D, Stable #2F6F8F, Surface #F7F8FA, font Inter.
+ * Palet emerald/red bawaan Tailwind dipetakan ulang agar seluruh halaman otomatis mengikuti token.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Primary (teal) */
+  --color-emerald-50: #effcf9;
+  --color-emerald-100: #ccfbf1;
+  --color-emerald-200: #99f0df;
+  --color-emerald-300: #5fdcc6;
+  --color-emerald-400: #2fbfaa;
+  --color-emerald-500: #14998a;
+  --color-emerald-600: #0f766e;
+  --color-emerald-700: #0f766e;
+  --color-emerald-800: #0d5f59;
+  --color-emerald-900: #0b4a46;
+
+  /* High volatility (oranye kemerahan) */
+  --color-red-50: #ffede9;
+  --color-red-100: #ffdcd3;
+  --color-red-200: #ffc2b2;
+  --color-red-600: #e5532d;
+  --color-red-700: #c8421f;
+  --color-red-800: #9f3315;
+  --color-red-900: #7f2a12;
+
+  /* Warning */
+  --color-amber-50: #fff8e1;
+  --color-amber-100: #fdefc3;
+  --color-amber-200: #f8e0a0;
+  --color-amber-300: #f0cd78;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #7c3a08;
+
+  /* Stable (biru petrol) */
+  --color-sky-50: #e3f3ff;
+  --color-sky-100: #d3eafc;
+  --color-sky-700: #2f6f8f;
+  --color-sky-800: #245873;
+
+  /* Netral */
+  --color-slate-50: #f7f8fa;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-500: #64748b;
+  --color-slate-600: #526071;
+  --color-slate-700: #3b4757;
+  --color-slate-800: #1e293b;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background-color: #f7f8fa;
+    color: #1e293b;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+  }
+  h1 {
+    letter-spacing: -0.02em;
+  }
+  /* Tabel: header abu muda, tanpa uppercase, garis tipis antar baris */
+  thead {
+    background-color: #f1f5f9;
+    color: #475569;
+    text-transform: none !important;
+    font-size: 0.75rem;
+  }
+  thead th {
+    font-weight: 600;
+    text-transform: none !important;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-top: 1px solid #eef2f6;
+  }
+  tbody tr:first-child {
+    border-top: 0;
+  }
+  tbody td {
+    font-variant-numeric: tabular-nums;
+  }
+  input,
+  select,
+  textarea {
+    border-radius: 0.5rem;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Kartu standar: sudut membulat, border tipis, bayangan halus */
+  .pp-card {
+    border-radius: 0.75rem;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    padding: 1.25rem;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  }
+  .pp-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 9999px;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+}

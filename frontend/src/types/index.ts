@@ -1,14 +1,3 @@
-export type Role = "admin" | "analis" | "viewer";
-
-export interface User {
-  id: number;
-  username: string;
-  full_name: string;
-  role: Role;
-  is_active: boolean;
-  created_at: string;
-}
-
 export interface Commodity {
   id: number;
   kode: string;
@@ -72,7 +61,6 @@ export interface AnalysisRun {
   parameter: Record<string, unknown>;
   ringkasan: Record<string, unknown> | null;
   pesan_error: string | null;
-  user_id: number | null;
 }
 
 export interface KMetric {
@@ -134,6 +122,8 @@ export interface ForecastItem {
 
 export interface ForecastsResponse {
   run_id: number;
+  periode_awal?: string | null;
+  periode_akhir?: string | null;
   catatan: string;
   items: ForecastItem[];
 }
@@ -157,8 +147,14 @@ export interface ModelAverage {
 
 export interface EvaluationsResponse {
   run_id: number;
+  latih_awal?: number;
   iterasi_utama: number;
   iterasi_ketahanan: number;
+  periode_awal?: string | null;
+  periode_akhir?: string | null;
+  jumlah_bulan?: number;
+  jumlah_observasi?: number;
+  jumlah_flag?: number;
   baris: EvalRow[];
   rata_rata: ModelAverage[];
   model_mae_terendah: string | null;
@@ -171,7 +167,6 @@ export interface FieldNote {
   komoditas: string;
   tanggal: string;
   catatan: string;
-  user_id: number;
   penulis: string;
   created_at: string;
 }

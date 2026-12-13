@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, downloadFile } from "../api/client";
-import { useAuth } from "../components/useAuth";
+import { notifyDataChanged } from "../components/format";
 import type { AnalysisRun } from "../types";
 
 export const POLL_MS = 2000;
 
 export function HistoryPage() {
-  const { user } = useAuth();
-  const canRun = user?.role === "admin" || user?.role === "analis";
-
   const [runs, setRuns] = useState<AnalysisRun[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,7 +41,11 @@ export function HistoryPage() {
     const id = window.setInterval(() => {
       api<AnalysisRun[]>("/runs")
         .then((res) => {
-          if (active) setRuns(res);
+          if (!active) return;
+          setRuns(res);
+          if (!res.some((r) => r.status === "antre" || r.status === "berjalan")) {
+            notifyDataChanged();
+          }
         })
         .catch(() => {
           // Abaikan galat sementara saat polling; pengguna masih melihat daftar terakhir.
@@ -82,22 +83,20 @@ export function HistoryPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Riwayat Analisis</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800">Riwayat Analisis</h1>
           <p className="text-sm text-slate-600">
             Setiap eksekusi pipeline menyimpan periode data, parameter metode, dan versi pustaka
             untuk reproduktibilitas.
           </p>
         </div>
-        {canRun && (
-          <button
-            type="button"
-            disabled={triggering || hasActiveRun}
-            onClick={() => void onRunAnalysis()}
-            className="rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
-          >
-            {triggering || hasActiveRun ? "Analisis berjalan…" : "Jalankan ulang analisis"}
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={triggering || hasActiveRun}
+          onClick={() => void onRunAnalysis()}
+          className="rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
+        >
+          {triggering || hasActiveRun ? "Analisis berjalan…" : "Jalankan ulang analisis"}
+        </button>
       </div>
 
       {hasActiveRun && (
@@ -112,7 +111,7 @@ export function HistoryPage() {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="border-b bg-slate-100 text-xs uppercase text-slate-600">
             <tr>

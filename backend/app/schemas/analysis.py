@@ -5,8 +5,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import Role  # noqa: F401  (diekspor agar konsisten dengan skema lain)
-
 
 class RunOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -19,7 +17,6 @@ class RunOut(BaseModel):
     parameter: dict[str, Any]
     ringkasan: dict[str, Any] | None
     pesan_error: str | None
-    user_id: int | None
 
 
 class KMetric(BaseModel):
@@ -81,6 +78,8 @@ class ForecastItem(BaseModel):
 
 class ForecastsOut(BaseModel):
     run_id: int
+    periode_awal: date | None = None
+    periode_akhir: date | None = None
     catatan: str
     items: list[ForecastItem]
 
@@ -104,8 +103,14 @@ class ModelAverage(BaseModel):
 
 class EvaluationsOut(BaseModel):
     run_id: int
+    latih_awal: int
     iterasi_utama: int
     iterasi_ketahanan: int
+    periode_awal: date | None = None
+    periode_akhir: date | None = None
+    jumlah_bulan: int = 0
+    jumlah_observasi: int = 0
+    jumlah_flag: int = 0
     baris: list[EvalRow]
     rata_rata: list[ModelAverage]
     model_mae_terendah: str | None
@@ -116,6 +121,7 @@ class NoteCreate(BaseModel):
     commodity_id: int
     tanggal: date
     catatan: str = Field(min_length=1, max_length=2000)
+    penulis: str = Field(default="TPID Kota Palu", max_length=100)
 
 
 class NoteUpdate(BaseModel):
@@ -128,6 +134,5 @@ class NoteOut(BaseModel):
     komoditas: str
     tanggal: date
     catatan: str
-    user_id: int
     penulis: str
     created_at: datetime

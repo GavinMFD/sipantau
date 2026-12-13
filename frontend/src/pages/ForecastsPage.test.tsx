@@ -2,8 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { tokenStore } from "../api/client";
-import { AuthProvider } from "../components/AuthContext";
 import { STANDARD_FORECAST_NOTE } from "../components/ReliabilityBadge";
 
 const FORECASTS = {
@@ -37,14 +35,11 @@ const FORECASTS = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  tokenStore.clear();
 });
 
 describe("ForecastsPage & ForecastChart", () => {
   it("menampilkan grafik, lencana, baseline, teks standar, dan tidak mengandung kata akurat", async () => {
-    tokenStore.set("t");
     const routes: Record<string, unknown> = {
-      "/api/auth/me": { id: 1, username: "v", full_name: "", role: "viewer", is_active: true, created_at: "" },
       "/api/forecasts": FORECASTS,
       "/api/observations?commodity_id=1": [
         { id: 1, komoditas: "Beras", bulan: "2026-06-01", ihk: 105, mtm: 0.5, ytd: 1, yoy: 2, andil: 0.01, jumlah_flag: 0 },
@@ -58,13 +53,11 @@ describe("ForecastsPage & ForecastChart", () => {
 
     const { container } = render(
       <MemoryRouter initialEntries={["/proyeksi"]}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <App />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/Beras — ARIMA\(2,0,2\)/)).toBeInTheDocument();
+    expect(await screen.findByText("ARIMA(2,0,2)")).toBeInTheDocument();
     expect(screen.getByLabelText("Grafik proyeksi Beras")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Keandalan rendah");
     expect(screen.getByText(/rata-rata historis/i)).toBeInTheDocument();

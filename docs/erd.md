@@ -5,8 +5,6 @@ Alembic (`backend/alembic/versions/`). Mendukung SQLite (pengembangan) dan Postg
 
 ```mermaid
 erDiagram
-    users ||--o{ field_notes : menulis
-    users ||--o{ analysis_runs : menjalankan
     commodities ||--o{ observations : memiliki
     commodities ||--o{ field_notes : tentang
     observations ||--o{ data_quality_flags : ditandai
@@ -17,15 +15,6 @@ erDiagram
     commodities ||--o{ forecasts : ""
     commodities ||--o{ evaluations : ""
 
-    users {
-        int id PK
-        string username UK
-        string full_name
-        string role
-        string password_hash
-        bool is_active
-        datetime created_at
-    }
     commodities {
         int id PK
         string kode UK
@@ -40,6 +29,8 @@ erDiagram
         float ytd
         float yoy
         float andil
+        string status_data
+        text keterangan
     }
     data_quality_flags {
         int id PK
@@ -58,7 +49,6 @@ erDiagram
         string status
         json ringkasan
         text pesan_error
-        int user_id FK
     }
     cluster_results {
         int id PK
@@ -99,13 +89,14 @@ erDiagram
         int commodity_id FK
         date tanggal
         text catatan
-        int user_id FK
+        string penulis
         datetime created_at
     }
 ```
 
 ## Catatan skema
 
-- `observations`: pasangan `(commodity_id, bulan)` bersifat unik. Kolom `mtm` menyimpan angka publikasi BPS apa adanya; tidak dihitung ulang dari `ihk`.
-- `data_quality_flags`: baris observasi yang ditandai **tidak dihapus**. Status konfirmasi BPS (`belum`, `dikonfirmasi`, `dibantah`) dipertahankan ketika data diunggah ulang.
+- `observations`: pasangan `(commodity_id, bulan)` bersifat unik. Kolom `mtm` menyimpan angka publikasi BPS apa adanya; tidak dihitung ulang dari `ihk`. Kolom opsional `status_data` dan `keterangan` mencatat metadata sumber (mis. baris angka estimasi sementara).
+- `data_quality_flags`: mendeteksi `diskontinuitas_tahun_dasar`, `selisih_mtm_ihk`, dan `data_estimasi`. Baris observasi yang ditandai **tidak dihapus**. Status konfirmasi BPS (`belum`, `dikonfirmasi`, `dibantah`) dipertahankan ketika data diunggah ulang.
 - `analysis_runs`: menyimpan `parameter` (termasuk `versi_pustaka` yang dikunci), `ringkasan` (metrik K=2..5, diagnostik ARIMA, jumlah aktual=0), dan `status` (`antre`, `berjalan`, `selesai`, `gagal`).
+- `field_notes`: menyimpan catatan kualitatif pasar per komoditas beserta nama `penulis` (default `"TPID Kota Palu"`).

@@ -1,4 +1,4 @@
-"""Seed data awal: 8 komoditas, akun peran dari env, dan catatan contoh opsional. Idempoten.
+"""Seed data awal: 8 komoditas dan catatan contoh opsional. Idempoten.
 
 Jalankan: ``python -m app.services.seed`` (tambahkan ``--with-sample-notes`` untuk data demo).
 """
@@ -9,10 +9,8 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.db import SessionLocal
-from app.core.security import hash_password
-from app.models import Commodity, FieldNote, Role, User
+from app.models import Commodity, FieldNote
 
 COMMODITIES: list[tuple[str, str]] = [
     ("BERAS", "Beras"),
@@ -62,41 +60,13 @@ def seed_commodities(db: Session) -> int:
     return len(new)
 
 
-def ensure_user(
-    db: Session, username: str, password: str, role: Role, full_name: str = ""
-) -> bool:
-    """Buat akun jika username belum ada; kembalikan True jika dibuat."""
-    if db.scalar(select(User).where(User.username == username)):
-        return False
-    db.add(
-        User(
-            username=username,
-            full_name=full_name,
-            role=role.value,
-            password_hash=hash_password(password),
-        )
-    )
-    db.commit()
-    return True
-
-
-def ensure_admin(db: Session, username: str, password: str) -> bool:
-    """Buat admin jika username belum ada; kembalikan True jika dibuat."""
-    return ensure_user(db, username, password, Role.ADMIN, "Administrator")
-
-
-def seed_sample_notes(db: Session, author_username: str) -> int:
+def seed_sample_notes(db: Session, penulis: str = "TPID Kota Palu") -> int:
     """Tambahkan catatan lapangan contoh bila tabel masih kosong; kembalikan jumlah ditambah."""
     if db.scalar(select(FieldNote.id).limit(1)) is not None:
         return 0
-    author = db.scalar(select(User).where(User.username == author_username)) or db.scalar(
-        select(User).where(User.role.in_([Role.ANALIS.value, Role.ADMIN.value])).order_by(User.id)
-    )
-    if author is None:
-        return 0
     by_code = {c.kode: c.id for c in db.scalars(select(Commodity))}
     notes = [
-        FieldNote(commodity_id=by_code[kode], tanggal=tgl, catatan=teks, user_id=author.id)
+        FieldNote(commodity_id=by_code[kode], tanggal=tgl, catatan=teks, penulis=penulis)
         for kode, tgl, teks in SAMPLE_NOTES
         if kode in by_code
     ]
@@ -113,22 +83,10 @@ def main() -> None:
         help="Tambahkan catatan lapangan contoh bila field_notes masih kosong.",
     )
     args = parser.parse_args()
-    s = get_settings()
-    accounts = [
-        (Role.ADMIN, s.first_admin_username, s.first_admin_password, "Administrator"),
-        (Role.ANALIS, s.first_analis_username, s.first_analis_password, "Analis TPID"),
-        (Role.VIEWER, s.first_viewer_username, s.first_viewer_password, "Viewer TPID"),
-    ]
     with SessionLocal() as db:
         print(f"Komoditas ditambahkan: {seed_commodities(db)}")
-        for role, username, password, full_name in accounts:
-            if password:
-                created = ensure_user(db, username, password, role, full_name)
-                print(f"{role.value} '{username}': {'dibuat' if created else 'sudah ada'}")
-            else:
-                print(f"FIRST_{role.value.upper()}_PASSWORD kosong; {role.value} tidak dibuat.")
         if args.with_sample_notes:
-            print(f"Catatan contoh ditambahkan: {seed_sample_notes(db, s.first_analis_username)}")
+            print(f"Catatan contoh ditambahkan: {seed_sample_notes(db)}")
 
 
 if __name__ == "__main__":

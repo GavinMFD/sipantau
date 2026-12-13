@@ -14,6 +14,7 @@ import pandas as pd
 
 REQUIRED = ["bulan", "komoditas", "ihk", "mtm"]
 OPTIONAL = ["ytd", "yoy", "andil"]
+TEXT_OPTIONAL = ["status_data", "keterangan"]
 ALIASES: dict[str, set[str]] = {
     "bulan": {"bulan", "periode", "tanggal"},
     "komoditas": {"komoditas", "nama komoditas"},
@@ -22,12 +23,15 @@ ALIASES: dict[str, set[str]] = {
     "ytd": {"ytd", "ytd (%)", "y-to-d", "y-to-d (%)", "inflasi ytd"},
     "yoy": {"yoy", "yoy (%)", "y-on-y", "y-on-y (%)", "inflasi yoy"},
     "andil": {"andil", "andil (%)", "andil inflasi", "andil inflasi (%)", "andil mtm"},
+    "status_data": {"status_data", "status data"},
+    "keterangan": {"keterangan", "catatan sumber"},
 }
 TOLERANSI_PP = 0.1  # batas selisih MtM BPS vs hitung ulang IHK (poin persen)
 # Bulan pertama setelah penyesuaian tahun dasar IHK oleh BPS.
 BASE_YEAR_BREAKS = [pd.Timestamp("2024-01-01")]
 JENIS_SELISIH = "selisih_mtm_ihk"
 JENIS_DISKONTINUITAS = "diskontinuitas_tahun_dasar"
+JENIS_ESTIMASI = "data_estimasi"
 MAX_ERRORS = 20
 
 _BULAN_ID = {"januari": 1, "jan": 1, "februari": 2, "feb": 2, "pebruari": 2, "maret": 3,
@@ -138,7 +142,7 @@ def validate(raw: pd.DataFrame, commodity_names: list[str]) -> ValidationResult:
     if missing:
         raise DataValidationError([f"Kolom wajib tidak ditemukan: {', '.join(missing)}. "
                                    f"Kolom yang dibaca: {', '.join(map(str, raw.columns))}."])
-    df = df[[c for c in REQUIRED + OPTIONAL if c in df.columns]].copy()
+    df = df[[c for c in REQUIRED + OPTIONAL + TEXT_OPTIONAL if c in df.columns]].copy()
     df = df.dropna(how="all")
     if df.empty:
         raise DataValidationError(["Berkas tidak berisi baris data."])
@@ -181,6 +185,12 @@ def validate(raw: pd.DataFrame, commodity_names: list[str]) -> ValidationResult:
     for col in OPTIONAL:
         if col not in df.columns:
             df[col] = float("nan")
+    for col in TEXT_OPTIONAL:
+        if col in df.columns:
+            s = df[col].astype("string").str.strip()
+            df[col] = s.where(s.notna() & (s != ""), None).astype(object)
+        else:
+            df[col] = None
     df = df.sort_values(["komoditas", "bulan"]).reset_index(drop=True)
     return ValidationResult(data=df, peringatan=completeness_warnings(df, commodity_names))
 
@@ -227,4 +237,18 @@ def detect_flags(df: pd.DataFrame) -> list[QualityFlag]:
         else:
             jenis, ket = JENIS_SELISIH, f"MtM BPS tidak sesuai perubahan IHK: {angka}"
         flags.append(QualityFlag(r.komoditas, r.bulan, jenis, ket))
+    if "status_data" in d.columns:
+        status_s = d["status_data"].astype("string").fillna("")
+        est_mask = status_s.str.contains("estimasi", case=False, na=False)
+        for i in d.index[est_mask]:
+            r = d.loc[i]
+            st = str(r.status_data).strip()
+            raw_cat = r.keterangan if "keterangan" in d.columns else None
+            cat = str(raw_cat).strip() if pd.notna(raw_cat) and str(raw_cat).strip() else ""
+            ket = (
+                f"Data estimasi ({st}): {cat}"
+                if cat
+                else f"Data estimasi ({st}); belum ada angka resmi BPS."
+            )
+            flags.append(QualityFlag(r.komoditas, r.bulan, JENIS_ESTIMASI, ket))
     return flags
